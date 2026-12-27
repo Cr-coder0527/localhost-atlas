@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/header.svg" width="100%" alt="Localhost Atlas — everything running on your machine, in one map"/>
+  <img src="./assets/cover.png" width="100%" alt="Localhost Atlas — everything running on your machine, in one map"/>
 </p>
 
 <p align="center">
@@ -40,6 +40,10 @@ PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                 
 ⚠ 1 running 24h+ — possible zombie(s), check before they surprise you.
 ```
 
+<p align="center">
+  <img src="./assets/terminal-map.png" width="100%" alt="Localhost Atlas terminal map — ports, projects, uptime, memory and sources in bold colour"/>
+</p>
+
 Every row also tells you **how long** it has been running, **how much
 memory** it holds, **which project** it belongs to, and whether it is a
 **Kubernetes port-forward** — so the three-day-old Postgres you forgot
@@ -56,6 +60,14 @@ about cannot hide.
 | `atlas kill <port>` | Stop a service safely — shows what it is, asks first, refuses protected processes |
 | `atlas restart <port>` | Restart a service in place — captures its command + working directory, stops it, respawns it detached |
 | `atlas serve [--port 8765]` | Newspaper-style web dashboard on `127.0.0.1` — live table, auto-refresh, kill buttons with confirmation |
+
+<p align="center">
+  <img src="./assets/commands.gif" width="90%" alt="atlas kill, atlas restart and atlas serve in action"/>
+</p>
+
+<p align="center">
+  <img src="./assets/features.png" width="100%" alt="Kill safely, restart in place, JSON for scripts, zombie alerts"/>
+</p>
 
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
 `netstat`; Docker containers are merged into the same map. Uptime and
