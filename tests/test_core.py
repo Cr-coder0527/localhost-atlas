@@ -48,3 +48,25 @@ def test_render_table():
 
 def test_render_empty():
     assert "quiet" in render_table([])
+
+
+def test_kill_refuses_protected(monkeypatch):
+    import atlas.cli as cli
+    from atlas.core import Service
+    monkeypatch.setattr(cli, "discover",
+                        lambda: [Service(22, "sshd", 42, "SSH")])
+    assert cli.cmd_kill(22, input_fn=lambda _: "y") == 1
+
+
+def test_kill_cancelled(monkeypatch):
+    import atlas.cli as cli
+    from atlas.core import Service
+    monkeypatch.setattr(cli, "discover",
+                        lambda: [Service(3000, "node", 42, "web")])
+    assert cli.cmd_kill(3000, input_fn=lambda _: "n") == 1
+
+
+def test_kill_missing_port(monkeypatch):
+    import atlas.cli as cli
+    monkeypatch.setattr(cli, "discover", lambda: [])
+    assert cli.cmd_kill(9999) == 1
