@@ -101,6 +101,20 @@ Issues and PRs welcome — start with a
 [good first issue](https://github.com/Jani-shiv/localhost-atlas/issues?q=label%3A%22good+first+issue%22).
 See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
+If Localhost Atlas saves you a few terminal round-trips, consider
+[sponsoring the project](https://github.com/sponsors/Jani-shiv) — it keeps
+the map updated. ⭐
+
+---
+
+## ⭐ Star History
+
+<p align="center">
+  <a href="https://star-history.com/#Jani-shiv/localhost-atlas&Date">
+    <img src="https://api.star-history.com/svg?repos=Jani-shiv/localhost-atlas&type=Date" alt="Star History Chart" width="80%"/>
+  </a>
+</p>
+
 ---
 
 <p align="center">
