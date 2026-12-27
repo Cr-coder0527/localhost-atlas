@@ -28,16 +28,22 @@ atlas
 ```
 🗺️  Localhost Atlas
 
-PORT   PROCESS    PID    LIKELY          SOURCE
------  ---------  -----  --------------  ------
-3000   node       5678   web dev server  port
-5432   postgres   1234   postgres        port
-6379   redis      9999   redis           docker
-9200   java       2222   Elasticsearch   port
-11434  ollama     3333   ollama          port
+PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                    SOURCE
+-----  ---------  -----  --------------  ------  ------  ------------------------  ------
+3000   node       5678   shop-frontend   2h 14m  184 MB  web dev server            port
+5432   postgres   1234   -               3d 4h ⚠ 96 MB   postgres                  port
+6379   redis      9999   -               -       -       redis                     docker
+8080   kubectl    7777   -               45m     38 MB   k8s svc/api (ns: prod) → 80  k8s
+9200   java       2222   search-lab      6h 2m   1.2 GB  Elasticsearch             port
 
 5 service(s) listening on localhost.
+⚠ 1 running 24h+ — possible zombie(s), check before they surprise you.
 ```
+
+Every row also tells you **how long** it has been running, **how much
+memory** it holds, **which project** it belongs to, and whether it is a
+**Kubernetes port-forward** — so the three-day-old Postgres you forgot
+about cannot hide.
 
 ---
 
@@ -45,13 +51,21 @@ PORT   PROCESS    PID    LIKELY          SOURCE
 
 | Command | What it does |
 |---|---|
-| `atlas` | Map of every listening port, process and Docker container |
-| `atlas --json` | Machine-readable output for scripts |
+| `atlas` | Map of every listening port, process and Docker container — with uptime, memory and project per service |
+| `atlas --json` | Machine-readable output for scripts (raw uptime/memory values included) |
 | `atlas kill <port>` | Stop a service safely — shows what it is, asks first, refuses protected processes |
+| `atlas restart <port>` | Restart a service in place — captures its command + working directory, stops it, respawns it detached |
+| `atlas serve [--port 8765]` | Newspaper-style web dashboard on `127.0.0.1` — live table, auto-refresh, kill buttons with confirmation |
 
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
-`netstat`; Docker containers are merged into the same map. Zero
-dependencies — Python 3.10+ standard library only.
+`netstat`; Docker containers are merged into the same map. Uptime and
+memory come from `/proc` on Linux and `ps` elsewhere; the project is
+found by walking up from the process working directory to the nearest
+`.git` / `package.json` / `pyproject.toml` / `go.mod` / `Cargo.toml`;
+`kubectl port-forward` and `kubefwd` processes are recognised and
+labelled with their target and namespace. Services running 24h+ are
+flagged ⚠ as possible zombies. Zero dependencies — Python 3.10+
+standard library only, dashboard included.
 
 ---
 
@@ -64,16 +78,20 @@ pip install -e .
 atlas
 ```
 
+The package is PyPI-ready — once published, installation becomes simply
+`pip install localhost-atlas`. Until then, install from source as above.
+
 ---
 
 ## 🛣️ Roadmap
 
 - [x] Port + process + Docker map
 - [x] `atlas kill <port>` with confirmation
-- [ ] Uptime + memory per service (zombie detection)
-- [ ] Project detection — which repo does this process belong to?
-- [ ] Kubernetes port-forward detection
-- [ ] Web dashboard (`atlas serve`)
+- [x] Uptime + memory per service (zombie detection)
+- [x] Project detection — which repo does this process belong to?
+- [x] Kubernetes port-forward detection
+- [x] Web dashboard (`atlas serve`)
+- [x] `atlas restart <port>`
 
 ---
 
