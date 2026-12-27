@@ -72,6 +72,13 @@ standard library only, dashboard included.
 ## 📦 Install
 
 ```bash
+pip install localhost-atlas
+atlas
+```
+
+Or from source:
+
+```bash
 git clone https://github.com/Jani-shiv/localhost-atlas
 cd localhost-atlas
 pip install -e .
