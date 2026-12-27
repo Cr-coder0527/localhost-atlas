@@ -17,6 +17,10 @@
 > frontend. 5432 is a Postgres you forgot. Docker has twelve containers,
 > three of them zombies. Localhost Atlas answers in one command.
 
+<p align="center">
+  <img src="./assets/demo.gif" width="90%" alt="Localhost Atlas demo"/>
+</p>
+
 ```bash
 atlas
 ```
