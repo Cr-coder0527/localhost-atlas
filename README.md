@@ -59,6 +59,10 @@ about cannot hide.
 | `atlas serve [--port 8765]` | Newspaper-style web dashboard on `127.0.0.1` — live table, auto-refresh, kill buttons with confirmation |
 | `atlas watch [--interval 2]` | The same map, refreshing live in your terminal — Ctrl+C to stop |
 | `atlas doctor [--json]` | Health report: zombies (24h+), port conflicts, high-memory services and forgotten Docker containers, each with a fix suggestion. Exits non-zero when it finds something, so scripts and CI can use it |
+| `atlas history [--json]` | What came and went: every normal `atlas` run records a snapshot (last 500, in `~/.local/share/localhost-atlas/history.json`, override with `ATLAS_HISTORY`, opt out with `ATLAS_NO_HISTORY=1`); history shows port start/stop events and an ASCII timeline |
+| `atlas alert [--interval 30] [--once]` | Watch for new listening ports and zombie (24h+) services — prints alerts and uses the desktop notifier when available. `--once` checks a single time and exits non-zero if anything alerts, for scripts and cron |
+| `atlas export [--format html\|json] [-o file]` | Standalone newspaper-style HTML report of the current map (inline CSS, no external assets) or a JSON file, ready to share |
+| `atlas --ssh user@host [--json]` | Map a remote machine over SSH instead of your own — read-only (`ss`/`netstat`/`lsof` plus Docker), nothing installed on the server |
 
 **Name your ports.** Drop a config file at
 `~/.config/localhost-atlas/config.json` (or point `ATLAS_CONFIG` at one)
@@ -89,6 +93,19 @@ pip install localhost-atlas
 atlas
 ```
 
+Homebrew (formula lives in [`packaging/`](./packaging/) until the tap is
+published) and Docker:
+
+```bash
+brew install --formula ./packaging/localhost-atlas.rb
+docker build -t localhost-atlas .
+docker run --rm --network host localhost-atlas
+```
+
+Windows package manifests (winget, Scoop) are also in
+[`packaging/`](./packaging/), and a VS Code extension lives in
+[`vscode-extension/`](./vscode-extension/).
+
 Or from source:
 
 ```bash
@@ -115,6 +132,12 @@ Published on PyPI as [`localhost-atlas`](https://pypi.org/project/localhost-atla
 - [x] `atlas doctor` — zombie / conflict / memory / forgotten-container report
 - [x] Custom port names via config file
 - [x] Windows process names, command lines and uptime via PowerShell CIM
+- [x] `atlas history` — port start/stop events + ASCII timeline
+- [x] `atlas alert` — new-port and zombie alerts, desktop notifications
+- [x] `atlas export` — standalone HTML/JSON report
+- [x] `atlas --ssh user@host` — map a remote machine, read-only
+- [x] Docker image, Homebrew/winget/Scoop packaging, VS Code extension
+- [x] Docs website in [`docs/`](./docs/)
 
 ---
 

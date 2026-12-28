@@ -1,4 +1,5 @@
-"""CLI: atlas [--json] | kill/restart <port> | serve | watch | doctor"""
+"""CLI: atlas [--json] [--ssh host] | kill/restart | serve | watch |
+doctor | history | alert | export"""
 import argparse
 import json
 import os
@@ -11,9 +12,12 @@ import time
 from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
                    discover_all, process_cmdline, process_cwd, render_doctor,
                    render_table)
+from .insights import (desktop_notify, discover_ssh, export_report,
+                       find_alerts, history_events, load_history,
+                       record_snapshot, render_history)
 
-__all__ = ["PROTECTED", "cmd_doctor", "cmd_kill", "cmd_restart",
-           "cmd_watch", "main"]
+__all__ = ["PROTECTED", "cmd_alert", "cmd_doctor", "cmd_export",
+           "cmd_history", "cmd_kill", "cmd_restart", "cmd_watch", "main"]
 
 
 def _find(port):
@@ -149,6 +153,82 @@ def cmd_doctor(json_output=False, memory_threshold_mb=HIGH_MEMORY_MB,
     return 1 if issues else 0
 
 
+def cmd_history(json_output=False, snapshots=None, out=print):
+    """Show recorded port start/stop events and an ASCII timeline."""
+    snapshots = load_history() if snapshots is None else snapshots
+    if json_output:
+        out(json.dumps({"snapshots": snapshots,
+                        "events": history_events(snapshots)}, indent=2))
+    else:
+        out(render_history(snapshots))
+    return 0
+
+
+def _previous_ports():
+    snapshots = load_history()
+    if not snapshots:
+        return None
+    return {p for p in snapshots[-1].get("ports") or []
+            if isinstance(p, int)}
+
+
+def cmd_alert(interval=30.0, once=False, discover_fn=discover,
+              sleep_fn=time.sleep, notify_fn=desktop_notify, out=print,
+              max_cycles=None, previous_ports="history"):
+    """Watch for new listeners and zombies. --once exits 1 on alerts."""
+    if interval <= 0:
+        print("Interval must be greater than 0 seconds.")
+        return 2
+    if previous_ports == "history":
+        previous_ports = _previous_ports()
+    seen_zombies: set[int] = set()
+    cycles = 0
+    try:
+        while max_cycles is None or cycles < max_cycles:
+            services = discover_fn()
+            alerts = find_alerts(services, previous_ports)
+            fresh = [a for a in alerts
+                     if a.kind != "zombie" or a.port not in seen_zombies]
+            for alert in fresh:
+                out(f"🚨 [{alert.kind}] {alert.message}")
+                notify_fn("Localhost Atlas", alert.message)
+                if alert.kind == "zombie":
+                    seen_zombies.add(alert.port)
+            if once:
+                if not alerts:
+                    out("No alerts: no new listeners, no zombies. ✅")
+                return 1 if alerts else 0
+            previous_ports = {s.port for s in services}
+            cycles += 1
+            if max_cycles is None or cycles < max_cycles:
+                sleep_fn(interval)
+    except KeyboardInterrupt:
+        out("\nStopped watching for alerts.")
+    return 0
+
+
+def cmd_export(fmt="html", output=None, services=None, out=print):
+    """Write a standalone HTML (or JSON) report of the current map."""
+    services = discover() if services is None else services
+    try:
+        target = export_report(services, fmt=fmt, output=output)
+    except (ValueError, OSError) as exc:
+        print(f"Export failed: {exc}")
+        return 1
+    out(f"Wrote {target} ({len(services)} service(s), {fmt}).")
+    return 0
+
+
+def _record(services):
+    """Best-effort history snapshot; never breaks the map."""
+    if os.environ.get("ATLAS_NO_HISTORY"):
+        return
+    try:
+        record_snapshot(services)
+    except Exception:
+        pass
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("kill", "restart"):
@@ -177,6 +257,28 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_doctor(json_output=args.json,
                           memory_threshold_mb=args.memory_mb)
+    if argv and argv[0] == "history":
+        parser = argparse.ArgumentParser(prog="atlas history")
+        parser.add_argument("--json", action="store_true",
+                            help="output snapshots and events as JSON")
+        args = parser.parse_args(argv[1:])
+        return cmd_history(json_output=args.json)
+    if argv and argv[0] == "alert":
+        parser = argparse.ArgumentParser(prog="atlas alert")
+        parser.add_argument("--interval", type=float, default=30.0,
+                            help="seconds between checks (default 30)")
+        parser.add_argument("--once", action="store_true",
+                            help="check once; exit 1 if alerts are found")
+        args = parser.parse_args(argv[1:])
+        return cmd_alert(interval=args.interval, once=args.once)
+    if argv and argv[0] == "export":
+        parser = argparse.ArgumentParser(prog="atlas export")
+        parser.add_argument("--format", choices=("html", "json"),
+                            default="html", help="report format")
+        parser.add_argument("-o", "--output",
+                            help="output file (default atlas-report.<fmt>)")
+        args = parser.parse_args(argv[1:])
+        return cmd_export(fmt=args.format, output=args.output)
     if argv and argv[0] == "serve":
         from .server import serve
         parser = argparse.ArgumentParser(prog="atlas serve")
@@ -188,17 +290,31 @@ def main(argv=None):
         prog="atlas", description="See everything running on your localhost.")
     parser.add_argument("--json", action="store_true",
                         help="output JSON instead of a table")
+    parser.add_argument("--ssh", metavar="USER@HOST",
+                        help="map a remote host over SSH instead of "
+                             "this machine (read-only)")
     args = parser.parse_args(argv)
-    services = discover()
+    if args.ssh:
+        try:
+            services = discover_ssh(args.ssh)
+        except (ValueError, RuntimeError) as exc:
+            print(str(exc))
+            return 1
+    else:
+        services = discover()
+        _record(services)
     if args.json:
         print(json.dumps([s.to_dict() for s in services], indent=2))
     else:
-        print("🗺️  Localhost Atlas\n")
+        where = f" on {args.ssh}" if args.ssh else ""
+        print(f"🗺️  Localhost Atlas{where}\n")
         print(render_table(services))
-        print("\nTip: `atlas kill <port>` stops a service, "
-              "`atlas restart <port>` restarts it, "
-              "`atlas watch` refreshes live, `atlas doctor` checks "
-              "health, `atlas serve` opens the dashboard.")
+        if not args.ssh:
+            print("\nTip: `atlas kill <port>` stops a service, "
+                  "`atlas restart <port>` restarts it, "
+                  "`atlas watch` refreshes live, `atlas doctor` checks "
+                  "health, `atlas history` shows what came and went, "
+                  "`atlas serve` opens the dashboard.")
     return 0
 
 

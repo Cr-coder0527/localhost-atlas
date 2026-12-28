@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Localhost Atlas — What's Running on Your Laptop Right Now?</title>
+<meta name="description" content="Localhost Atlas shows every listening port, process, Docker container and Kubernetes port-forward on your machine in one command. Fix EADDRINUSE, find what's running on port 3000, kill zombie processes. Zero dependencies.">
+<meta property="og:title" content="Localhost Atlas — one command, one map of your localhost">
+<meta property="og:description" content="Ports, processes, Docker and Kubernetes port-forwards in a single map. pip install localhost-atlas">
+<meta property="og:type" content="website">
+<style>
+:root{--cream:#f7f0dc;--ink:#111;--red:#b91c1c;--teal:#0d9488;--gold:#d9a420;--blue:#2563eb;--paper:#fffdf4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+.masthead{background:var(--ink);color:var(--cream);text-align:center;padding:.7rem 1rem;letter-spacing:.35em;font-size:.85rem;text-transform:uppercase}
+.hero{text-align:center;padding:3.5rem 1rem 2rem;border-bottom:8px solid var(--red)}
+.hero h1{font-size:clamp(2.6rem,8vw,5.5rem);margin:.2rem 0;text-transform:uppercase;line-height:1}
+.hero .sub{font-size:clamp(1.05rem,2.6vw,1.4rem);font-style:italic;max-width:44rem;margin:1rem auto}
+.blocks{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;margin:1.6rem 0}
+.blocks span{color:#fff;font-weight:bold;padding:.55rem 1.1rem;letter-spacing:.15em}
+.b-red{background:var(--red)}.b-teal{background:var(--teal)}.b-gold{background:var(--gold);color:var(--ink)}.b-blue{background:var(--blue)}
+.install{background:var(--ink);color:#4ade80;font-family:ui-monospace,Menlo,Consolas,monospace;
+  display:inline-block;padding:1rem 1.6rem;font-size:clamp(1rem,3vw,1.35rem);border-radius:.4rem}
+.cta{margin-top:1.6rem;display:flex;gap:.8rem;justify-content:center;flex-wrap:wrap}
+.cta a{background:var(--red);color:#fff;text-decoration:none;font-weight:bold;padding:.8rem 1.5rem;border:3px solid var(--ink)}
+.cta a.alt{background:var(--paper);color:var(--ink)}
+main{max-width:1020px;margin:0 auto;padding:2rem 1rem 3rem}
+h2{font-size:2rem;text-transform:uppercase;border-bottom:4px solid var(--ink);padding-bottom:.4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem}
+.card{background:var(--paper);border:3px solid var(--ink);padding:1.1rem}
+.card h3{margin:.2rem 0 .5rem;font-size:1.15rem}
+.card .tag{display:inline-block;color:#fff;font-size:.72rem;letter-spacing:.2em;padding:.2rem .55rem;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;background:var(--paper);border:3px solid var(--ink)}
+th{background:var(--ink);color:var(--cream);text-align:left;padding:.6rem}
+td{padding:.6rem;border-bottom:1px solid #d8cdb2;vertical-align:top}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#efe6cc;padding:.1rem .35rem}
+pre{background:#12141c;color:#e5e7eb;padding:1.1rem;overflow-x:auto;border:3px solid var(--ink)}
+pre code{background:none;color:inherit;padding:0}
+details{background:var(--paper);border:3px solid var(--ink);padding:1rem 1.2rem;margin:.7rem 0}
+summary{font-weight:bold;cursor:pointer;font-size:1.08rem}
+footer{background:var(--ink);color:var(--cream);text-align:center;padding:2rem 1rem}
+footer a{color:var(--gold)}
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What is running on port 3000?","acceptedAnswer":{"@type":"Answer","text":"Run atlas. It lists every listening port with the process, PID, project, uptime and memory, so port 3000 stops being a mystery."}},
+{"@type":"Question","name":"How do I fix EADDRINUSE: address already in use?","acceptedAnswer":{"@type":"Answer","text":"Run atlas to see which process owns the port, then atlas kill <port> to stop it safely, or atlas restart <port> to restart it in place."}},
+{"@type":"Question","name":"How do I kill a process on a port?","acceptedAnswer":{"@type":"Answer","text":"atlas kill 3000 shows what is listening, asks for confirmation, and refuses protected system processes unless you pass --force."}}
+]}
+</script>
+</head>
+<body>
+<div class="masthead">The Daily Build · Developer Tools Edition</div>
+<header class="hero">
+  <h1>Localhost Atlas</h1>
+  <p class="sub">“What's running on my laptop right now?” — port 3000 is some old
+  frontend, 5432 is a Postgres you forgot, Docker has zombies. One command answers it all.</p>
+  <div class="blocks">
+    <span class="b-red">PORTS</span><span class="b-teal">DOCKER</span>
+    <span class="b-gold">KUBERNETES</span><span class="b-blue">ZOMBIES</span>
+  </div>
+  <p class="install">$ pip install localhost-atlas</p>
+  <div class="cta">
+    <a href="https://github.com/Jani-shiv/localhost-atlas">⭐ Star on GitHub</a>
+    <a class="alt" href="https://pypi.org/project/localhost-atlas/">PyPI</a>
+    <a class="alt" href="https://github.com/sponsors/Jani-shiv">💖 Sponsor</a>
+  </div>
+</header>
+<main>
+  <h2>Front Page</h2>
+  <pre><code>$ atlas
+
+PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                    SOURCE
+-----  ---------  -----  --------------  ------  ------  ------------------------  ------
+3000   node       5678   shop-frontend   2h 14m  184 MB  web dev server            port
+5432   postgres   1234   -               3d 4h ⚠ 96 MB   postgres                  port
+6379   redis      9999   -               -       -       redis                     docker
+8080   kubectl    7777   -               45m     38 MB   k8s svc/api (ns: prod) → 80  k8s
+
+5 service(s) listening on localhost.
+⚠ 1 running 24h+ — possible zombie(s), check before they surprise you.</code></pre>
+
+  <h2>Why developers keep it open</h2>
+  <div class="grid">
+    <div class="card"><span class="tag b-red">Map</span>
+      <h3>Everything, one map</h3>
+      <p>Listening ports, processes, Docker containers and Kubernetes
+      port-forwards merged into a single table — with uptime, memory
+      and the project each process belongs to.</p></div>
+    <div class="card"><span class="tag b-teal">Act</span>
+      <h3>Kill &amp; restart safely</h3>
+      <p><code>atlas kill 3000</code> shows what it is and asks first.
+      <code>atlas restart 3000</code> brings it back with the same
+      command and folder. Protected processes are refused.</p></div>
+    <div class="card"><span class="tag b-gold">Watch</span>
+      <h3>Live terminal &amp; dashboard</h3>
+      <p><code>atlas watch</code> refreshes the map in your terminal;
+      <code>atlas serve</code> opens a newspaper-style dashboard on
+      127.0.0.1 with kill buttons.</p></div>
+    <div class="card"><span class="tag b-blue">Health</span>
+      <h3>Doctor, history, alerts</h3>
+      <p><code>atlas doctor</code> finds zombies, conflicts and forgotten
+      containers with fix suggestions. <code>atlas history</code> shows
+      what came and went. <code>atlas alert</code> pings you when a new
+      port opens.</p></div>
+    <div class="card"><span class="tag b-red">Remote</span>
+      <h3>Map a server over SSH</h3>
+      <p><code>atlas --ssh user@host</code> maps a remote machine
+      read-only — nothing to install on the server.</p></div>
+    <div class="card"><span class="tag b-teal">Share</span>
+      <h3>Export a report</h3>
+      <p><code>atlas export</code> writes a standalone HTML report of
+      your machine's map, ready to attach to a bug report or a chat.</p></div>
+  </div>
+
+  <h2>Install</h2>
+  <pre><code># pip (Linux, macOS, Windows — Python 3.10+)
+pip install localhost-atlas
+
+# Homebrew (formula in the repo's packaging/ folder)
+brew install --formula ./packaging/localhost-atlas.rb
+
+# Docker (host networking so it can see your ports)
+docker build -t localhost-atlas .
+docker run --rm --network host --pid host localhost-atlas</code></pre>
+  <p>Zero dependencies — Python standard library only, dashboard included.
+  Windows package manifests (winget, Scoop) and a VS Code extension are
+  in the repository.</p>
+
+  <h2>The Toolbox</h2>
+  <table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><code>atlas</code></td><td>Map of every listening port, process and Docker container</td></tr>
+    <tr><td><code>atlas --json</code></td><td>Machine-readable output for scripts</td></tr>
+    <tr><td><code>atlas kill &lt;port&gt;</code></td><td>Stop a service safely, with confirmation</td></tr>
+    <tr><td><code>atlas restart &lt;port&gt;</code></td><td>Restart a service in place</td></tr>
+    <tr><td><code>atlas watch</code></td><td>Live-refreshing terminal map</td></tr>
+    <tr><td><code>atlas doctor</code></td><td>Zombie / conflict / memory / forgotten-container report</td></tr>
+    <tr><td><code>atlas history</code></td><td>Port start/stop events and timeline</td></tr>
+    <tr><td><code>atlas alert</code></td><td>Notify on new ports and zombies</td></tr>
+    <tr><td><code>atlas export</code></td><td>Standalone HTML/JSON report</td></tr>
+    <tr><td><code>atlas serve</code></td><td>Web dashboard on 127.0.0.1</td></tr>
+    <tr><td><code>atlas --ssh user@host</code></td><td>Map a remote machine, read-only</td></tr>
+  </table>
+
+  <h2>Questions every developer asks</h2>
+  <details>
+    <summary>What is running on port 3000?</summary>
+    <p>Run <code>atlas</code>. Instead of decoding <code>ss</code>,
+    <code>lsof</code> or <code>netstat</code> output, you get the process,
+    PID, project, uptime and memory for port 3000 — and every other port —
+    in one table.</p>
+  </details>
+  <details>
+    <summary>How do I fix “EADDRINUSE: address already in use”?</summary>
+    <p>Something is already listening on that port. Run <code>atlas</code>
+    to see what it is, then <code>atlas kill &lt;port&gt;</code> to stop it
+    safely, or <code>atlas restart &lt;port&gt;</code> if it is your own
+    server that needs a fresh start.</p>
+  </details>
+  <details>
+    <summary>How do I kill a process on a port without hunting PIDs?</summary>
+    <p><code>atlas kill 3000</code> finds the owner, shows it to you, asks
+    for confirmation, and refuses protected system processes unless you
+    pass <code>--force</code>.</p>
+  </details>
+  <details>
+    <summary>Which Docker containers are still running from last week?</summary>
+    <p>Docker containers appear in the same map with their uptime.
+    Anything up 24h+ is flagged ⚠, and <code>atlas doctor</code> lists
+    forgotten containers with the exact <code>docker stop</code> fix.</p>
+  </details>
+  <details>
+    <summary>What is this kubectl process holding port 8080?</summary>
+    <p>Localhost Atlas recognises <code>kubectl port-forward</code> and
+    <code>kubefwd</code> and labels them with their target and namespace,
+    e.g. <code>k8s svc/api (ns: prod) → 80</code>.</p>
+  </details>
+  <details>
+    <summary>Does it work on Windows and macOS?</summary>
+    <p>Yes. Linux reads <code>ss</code>, macOS reads <code>lsof</code>,
+    Windows reads <code>netstat</code> plus PowerShell CIM for process
+    names, command lines, uptime and memory.</p>
+  </details>
+  <details>
+    <summary>Does it send my data anywhere?</summary>
+    <p>No. No telemetry, no network requests of its own. History snapshots
+    stay in a local file you can delete or disable, and the dashboard
+    binds to 127.0.0.1 only.</p>
+  </details>
+</main>
+<footer>
+  <p>— 30 —</p>
+  <p>Built in public by <a href="https://github.com/Jani-shiv">Shiv Jani</a> ·
+  MIT License · <a href="https://github.com/Jani-shiv/localhost-atlas">GitHub</a> ·
+  <a href="https://github.com/sponsors/Jani-shiv">Sponsor</a></p>
+</footer>
+</body>
+</html>

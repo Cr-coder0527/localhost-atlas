@@ -1,0 +1,36 @@
+# Winget manifest draft for Localhost Atlas.
+#
+# Winget installs portable archives/executables, so this manifest
+# points at the PyPI sdist as a stopgap. Before submitting to
+# microsoft/winget-pkgs, publish a Windows zip release asset (or a
+# frozen atlas.exe) on GitHub Releases and update InstallerUrl,
+# InstallerSha256 and InstallerType accordingly.
+PackageIdentifier: ShivJani.LocalhostAtlas
+PackageVersion: 0.4.0
+PackageLocale: en-US
+Publisher: Shiv Jani
+PublisherUrl: https://github.com/Jani-shiv
+PackageName: Localhost Atlas
+PackageUrl: https://github.com/Jani-shiv/localhost-atlas
+License: MIT
+LicenseUrl: https://github.com/Jani-shiv/localhost-atlas/blob/main/LICENSE
+ShortDescription: See everything running on your localhost in one map
+Description: >-
+  Localhost Atlas shows every listening port, process, Docker container
+  and Kubernetes port-forward on your machine in one command, with
+  uptime, memory, project detection and zombie warnings.
+  Zero dependencies.
+Tags:
+  - devops
+  - localhost
+  - ports
+  - docker
+  - kubernetes
+  - cli
+Installers:
+  - Architecture: neutral
+    InstallerType: zip
+    InstallerUrl: https://files.pythonhosted.org/packages/source/l/localhost-atlas/localhost_atlas-0.4.0.tar.gz
+    InstallerSha256: f1909de42c769e2af01209b2ef9bac7ab5ffb7a3a90d4f4d7ba15cbdd7945628
+ManifestType: singleton
+ManifestVersion: 1.6.0

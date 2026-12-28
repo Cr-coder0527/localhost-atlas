@@ -88,7 +88,7 @@ def parse_lsof(output: str) -> list[Service]:
 
 
 def parse_netstat(output: str) -> list[Service]:
-    """Parse Windows `netstat -ano` output."""
+    """Parse Windows `netstat -ano` and Linux `netstat -tlnp` output."""
     services = []
     for line in output.splitlines():
         m = re.search(r"TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)", line)
@@ -96,6 +96,16 @@ def parse_netstat(output: str) -> list[Service]:
             port, pid = int(m.group(1)), int(m.group(2))
             services.append(Service(port, "unknown", pid,
                                     guess_service(port, "")))
+            continue
+        # Linux: tcp 0 0 0.0.0.0:3000 0.0.0.0:* LISTEN 1234/node
+        m = re.search(r"^tcp6?\s+\d+\s+\d+\s+\S+:(\d+)\s+\S+\s+LISTEN"
+                      r"(?:\s+(\d+)/(\S+))?", line)
+        if m:
+            port = int(m.group(1))
+            pid = int(m.group(2)) if m.group(2) else None
+            proc = m.group(3) or "unknown"
+            services.append(Service(port, proc, pid,
+                                    guess_service(port, proc)))
     return services
 
 
