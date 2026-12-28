@@ -12,7 +12,7 @@ class LocalhostAtlas < Formula
   desc "See everything running on your localhost in one map"
   homepage "https://github.com/Jani-shiv/localhost-atlas"
   url "https://files.pythonhosted.org/packages/source/l/localhost-atlas/localhost_atlas-0.4.0.tar.gz"
-  sha256 "f1909de42c769e2af01209b2ef9bac7ab5ffb7a3a90d4f4d7ba15cbdd7945628"
+  sha256 "ece5a74d58583094f1adb8412d03a901d6ef99f99c569d9a80ed10e8731f524c"
   license "MIT"
 
   depends_on "python@3.12"

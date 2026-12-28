@@ -31,6 +31,6 @@ Installers:
   - Architecture: neutral
     InstallerType: zip
     InstallerUrl: https://files.pythonhosted.org/packages/source/l/localhost-atlas/localhost_atlas-0.4.0.tar.gz
-    InstallerSha256: f1909de42c769e2af01209b2ef9bac7ab5ffb7a3a90d4f4d7ba15cbdd7945628
+    InstallerSha256: ece5a74d58583094f1adb8412d03a901d6ef99f99c569d9a80ed10e8731f524c
 ManifestType: singleton
 ManifestVersion: 1.6.0
