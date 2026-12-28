@@ -54,7 +54,7 @@ function rowFor(s) {
   if (s.zombie_suspect) tr.className = 'zombie';
   tr.append(cell(s.port), cell(s.process), cell(s.pid ?? '-'),
             cell(s.project || '-'), cell(s.uptime_label),
-            cell(s.memory_label), cell(s.detail || s.guess || '-'),
+            cell(s.memory_label), cell(s.custom_name || s.detail || s.guess || '-'),
             cell(s.source));
   const action = document.createElement('td');
   if (s.pid) {
@@ -107,7 +107,7 @@ def _row_html(svc) -> str:
     return (f"<tr{cls}><td>{svc.port}</td><td>{esc(svc.process)}</td>"
             f"<td>{svc.pid or '-'}</td><td>{esc(svc.project or '-')}</td>"
             f"<td>{uptime}</td><td>{format_memory(svc.memory_mb)}</td>"
-            f"<td>{esc(svc.detail or svc.guess or '-')}</td>"
+            f"<td>{esc(svc.custom_name or svc.detail or svc.guess or '-')}</td>"
             f"<td>{esc(svc.source)}</td><td>{kill}</td></tr>")
 
 

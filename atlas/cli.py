@@ -1,4 +1,4 @@
-"""CLI: atlas [--json] | atlas kill/restart <port> | atlas serve [--port N]"""
+"""CLI: atlas [--json] | kill/restart <port> | serve | watch | doctor"""
 import argparse
 import json
 import os
@@ -8,10 +8,12 @@ import subprocess
 import sys
 import time
 
-from .core import (PROTECTED, discover, process_cmdline, process_cwd,
+from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
+                   discover_all, process_cmdline, process_cwd, render_doctor,
                    render_table)
 
-__all__ = ["PROTECTED", "cmd_kill", "cmd_restart", "main"]
+__all__ = ["PROTECTED", "cmd_doctor", "cmd_kill", "cmd_restart",
+           "cmd_watch", "main"]
 
 
 def _find(port):
@@ -109,6 +111,44 @@ def cmd_restart(port, force=False, input_fn=input):
     return 0
 
 
+def cmd_watch(interval=2.0, discover_fn=discover, sleep_fn=time.sleep,
+              out=None, max_frames=None):
+    """Live-refreshing table until Ctrl+C (max_frames is for tests)."""
+    if out is None:
+        def out(*args, **kwargs):
+            print(*args, flush=True, **kwargs)
+    if interval <= 0:
+        print("Interval must be greater than 0 seconds.")
+        return 2
+    frames = 0
+    try:
+        while max_frames is None or frames < max_frames:
+            out("\033[2J\033[H", end="")
+            out("🗺️  Localhost Atlas — watching "
+                f"(refresh every {interval:g}s, Ctrl+C to stop)\n")
+            out(render_table(discover_fn()))
+            frames += 1
+            if max_frames is None or frames < max_frames:
+                sleep_fn(interval)
+    except KeyboardInterrupt:
+        out("\nStopped watching.")
+    return 0
+
+
+def cmd_doctor(json_output=False, memory_threshold_mb=HIGH_MEMORY_MB,
+               services=None, out=print):
+    """Health report; exit 1 when issues are found, else 0."""
+    services = discover_all() if services is None else services
+    issues = diagnose(services, memory_threshold_mb=memory_threshold_mb)
+    if json_output:
+        out(json.dumps({"ok": not issues,
+                        "services_checked": len(services),
+                        "issues": [i.to_dict() for i in issues]}, indent=2))
+    else:
+        out(render_doctor(issues, len(services)))
+    return 1 if issues else 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("kill", "restart"):
@@ -120,6 +160,23 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         handler = cmd_kill if action == "kill" else cmd_restart
         return handler(args.port, force=args.force)
+    if argv and argv[0] == "watch":
+        parser = argparse.ArgumentParser(prog="atlas watch")
+        parser.add_argument("--interval", type=float, default=2.0,
+                            help="seconds between refreshes (default 2)")
+        args = parser.parse_args(argv[1:])
+        return cmd_watch(interval=args.interval)
+    if argv and argv[0] == "doctor":
+        parser = argparse.ArgumentParser(prog="atlas doctor")
+        parser.add_argument("--json", action="store_true",
+                            help="output JSON instead of a report")
+        parser.add_argument("--memory-mb", type=float,
+                            default=HIGH_MEMORY_MB,
+                            help="flag services holding at least this "
+                                 f"much memory (default {HIGH_MEMORY_MB:g})")
+        args = parser.parse_args(argv[1:])
+        return cmd_doctor(json_output=args.json,
+                          memory_threshold_mb=args.memory_mb)
     if argv and argv[0] == "serve":
         from .server import serve
         parser = argparse.ArgumentParser(prog="atlas serve")
@@ -140,7 +197,8 @@ def main(argv=None):
         print(render_table(services))
         print("\nTip: `atlas kill <port>` stops a service, "
               "`atlas restart <port>` restarts it, "
-              "`atlas serve` opens the dashboard.")
+              "`atlas watch` refreshes live, `atlas doctor` checks "
+              "health, `atlas serve` opens the dashboard.")
     return 0
 
 

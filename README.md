@@ -57,12 +57,24 @@ about cannot hide.
 | `atlas kill <port>` | Stop a service safely — shows what it is, asks first, refuses protected processes |
 | `atlas restart <port>` | Restart a service in place — captures its command + working directory, stops it, respawns it detached |
 | `atlas serve [--port 8765]` | Newspaper-style web dashboard on `127.0.0.1` — live table, auto-refresh, kill buttons with confirmation |
+| `atlas watch [--interval 2]` | The same map, refreshing live in your terminal — Ctrl+C to stop |
+| `atlas doctor [--json]` | Health report: zombies (24h+), port conflicts, high-memory services and forgotten Docker containers, each with a fix suggestion. Exits non-zero when it finds something, so scripts and CI can use it |
+
+**Name your ports.** Drop a config file at
+`~/.config/localhost-atlas/config.json` (or point `ATLAS_CONFIG` at one)
+and your own names show up in the table, JSON and dashboard:
+
+```json
+{ "ports": { "3000": "my frontend", "5432": "work database" } }
+```
 
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
-`netstat`; Docker containers are merged into the same map. Uptime and
-memory come from `/proc` on Linux and `ps` elsewhere; the project is
-found by walking up from the process working directory to the nearest
-`.git` / `package.json` / `pyproject.toml` / `go.mod` / `Cargo.toml`;
+`netstat` plus PowerShell CIM (`Win32_Process`) for process names,
+command lines, start times and memory; Docker containers are merged
+into the same map, with how long each has been up. Uptime and memory
+come from `/proc` on Linux and `ps` on macOS; the project is found by
+walking up from the process working directory to the nearest `.git` /
+`package.json` / `pyproject.toml` / `go.mod` / `Cargo.toml`;
 `kubectl port-forward` and `kubefwd` processes are recognised and
 labelled with their target and namespace. Services running 24h+ are
 flagged ⚠ as possible zombies. Zero dependencies — Python 3.10+
@@ -86,8 +98,7 @@ pip install -e .
 atlas
 ```
 
-The package is PyPI-ready — once published, installation becomes simply
-`pip install localhost-atlas`. Until then, install from source as above.
+Published on PyPI as [`localhost-atlas`](https://pypi.org/project/localhost-atlas/) — zero dependencies, Python 3.10+.
 
 ---
 
@@ -100,6 +111,10 @@ The package is PyPI-ready — once published, installation becomes simply
 - [x] Kubernetes port-forward detection
 - [x] Web dashboard (`atlas serve`)
 - [x] `atlas restart <port>`
+- [x] `atlas watch` — live-refreshing terminal map
+- [x] `atlas doctor` — zombie / conflict / memory / forgotten-container report
+- [x] Custom port names via config file
+- [x] Windows process names, command lines and uptime via PowerShell CIM
 
 ---
 

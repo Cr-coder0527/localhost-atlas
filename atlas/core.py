@@ -1,12 +1,15 @@
 """Localhost Atlas core: discover what is running on your machine."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 KNOWN_PORTS = {
@@ -37,6 +40,7 @@ class Service:
     zombie_suspect: bool = False
     project: str = ""
     detail: str = ""
+    custom_name: str = ""
 
     def to_dict(self):
         return asdict(self)
@@ -112,28 +116,116 @@ def discover_ports() -> list[Service]:
     return parse_lsof(_run(["lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n"]))
 
 
-def discover_docker() -> list[Service]:
-    out = _run(["docker", "ps", "--format", "{{.Names}}\t{{.Ports}}"])
+def parse_docker_running_for(text: str) -> float | None:
+    """Parse Docker's RunningFor ('3 days ago', 'About an hour ago')."""
+    text = (text or "").strip().lower()
+    if not text:
+        return None
+    if "less than a second" in text or text.startswith("just now"):
+        return 0.0
+    m = re.search(r"(\d+)\s*(second|minute|hour|day|week|month|year)", text)
+    if m:
+        factor = {"second": 1, "minute": 60, "hour": 3600, "day": 86400,
+                  "week": 604800, "month": 2592000, "year": 31536000}
+        return float(int(m.group(1)) * factor[m.group(2)])
+    if "an hour" in text:
+        return 3600.0
+    if "a minute" in text:
+        return 60.0
+    return None
+
+
+def parse_docker_ps(output: str) -> list[Service]:
+    """Parse `docker ps --format '{{.Names}}\\t{{.Ports}}\\t{{.RunningFor}}'`."""
     services = []
-    for line in out.splitlines():
+    for line in output.splitlines():
         if "\t" not in line:
             continue
-        name, ports = line.split("\t", 1)
+        parts = line.split("\t")
+        name, ports = parts[0], parts[1]
+        uptime = parse_docker_running_for(parts[2]) if len(parts) > 2 else None
         for m in re.finditer(r":(\d+)->", ports):
             port = int(m.group(1))
-            services.append(Service(port, name, None,
-                                    guess_service(port, name), "docker"))
+            svc = Service(port, name, None, guess_service(port, name), "docker")
+            svc.uptime_seconds = uptime
+            svc.zombie_suspect = bool(uptime is not None
+                                      and uptime >= ZOMBIE_UPTIME_SECONDS)
+            services.append(svc)
     return services
+
+
+def discover_docker() -> list[Service]:
+    out = _run(["docker", "ps", "--format",
+                "{{.Names}}\t{{.Ports}}\t{{.RunningFor}}"])
+    return parse_docker_ps(out)
+
+
+def discover_all() -> list[Service]:
+    """Every listener found, duplicates included (doctor needs these)."""
+    services = discover_ports() + discover_docker()
+    enrich(services)
+    return apply_config(services, load_config())
 
 
 def discover() -> list[Service]:
     by_port: dict[int, Service] = {}
-    for svc in discover_ports() + discover_docker():
+    for svc in discover_all():
         existing = by_port.get(svc.port)
         if existing is None or (existing.process == "unknown"
                                 and svc.process != "unknown"):
             by_port[svc.port] = svc
-    return enrich([by_port[p] for p in sorted(by_port)])
+    return [by_port[p] for p in sorted(by_port)]
+
+
+# ------------------------------------------------------------------- config
+
+def config_path(env=None) -> Path:
+    """ATLAS_CONFIG override, else ~/.config/localhost-atlas/config.json."""
+    env = os.environ if env is None else env
+    override = env.get("ATLAS_CONFIG")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".config" / "localhost-atlas" / "config.json"
+
+
+def parse_config(data) -> dict[int, str]:
+    """Accept {"ports": {"3000": "name"}}, {"names": {...}} or {"3000": "name"}.
+
+    Anything malformed is skipped, never raised.
+    """
+    names: dict[int, str] = {}
+    if not isinstance(data, dict):
+        return names
+    mapping = data
+    for key in ("ports", "names"):
+        if isinstance(data.get(key), dict):
+            mapping = data[key]
+            break
+    for raw_port, raw_name in mapping.items():
+        try:
+            port = int(raw_port)
+        except (TypeError, ValueError):
+            continue
+        if 0 < port < 65536 and isinstance(raw_name, str) and raw_name.strip():
+            names[port] = raw_name.strip()
+    return names
+
+
+def load_config(path=None, env=None) -> dict[int, str]:
+    """Port -> custom name from the config file; {} if missing/invalid."""
+    try:
+        text = Path(path or config_path(env)).expanduser().read_text()
+        return parse_config(json.loads(text))
+    except Exception:
+        return {}
+
+
+def apply_config(services: list[Service],
+                 names: dict[int, str]) -> list[Service]:
+    for svc in services:
+        if svc.port in names:
+            svc.custom_name = names[svc.port]
+    return services
 
 
 # ---------------------------------------------------------------- enrichment
@@ -206,13 +298,106 @@ def _linux_stats(pid: int, proc_root: str = "/proc"):
     return uptime, memory_mb
 
 
+def parse_windows_creation(value, now: float | None = None) -> float | None:
+    """Uptime seconds from a CIM CreationDate.
+
+    PowerShell 7 emits ISO-8601 strings; Windows PowerShell 5.1 emits
+    the legacy /Date(<epoch-ms>)/ form via ConvertTo-Json.
+    """
+    if value is None:
+        return None
+    now = time.time() if now is None else now
+    text = str(value).strip()
+    m = re.search(r"/Date\((-?\d+)", text)
+    if m:
+        return max(0.0, now - int(m.group(1)) / 1000)
+    try:
+        created = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return max(0.0, now - created.timestamp())
+
+
+def split_windows_cmdline(command_line: str) -> list[str]:
+    """Split a Windows command line, honouring double quotes."""
+    if not command_line:
+        return []
+    try:
+        parts = shlex.split(command_line, posix=False)
+    except ValueError:
+        parts = command_line.split()
+    return [p.strip('"') for p in parts if p.strip('"')]
+
+
+def parse_powershell_processes(output: str,
+                               now: float | None = None) -> dict[int, dict]:
+    """Parse ConvertTo-Json of Win32_Process rows into a pid -> info map."""
+    try:
+        data = json.loads(output) if output.strip() else []
+    except (ValueError, AttributeError):
+        return {}
+    if isinstance(data, dict):  # single process: object, not a list
+        data = [data]
+    if not isinstance(data, list):
+        return {}
+    processes: dict[int, dict] = {}
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        try:
+            pid = int(row.get("ProcessId"))
+        except (TypeError, ValueError):
+            continue
+        working_set = row.get("WorkingSetSize")
+        processes[pid] = {
+            "name": str(row.get("Name") or "unknown"),
+            "cmdline": split_windows_cmdline(str(row.get("CommandLine") or "")),
+            "uptime_seconds": parse_windows_creation(
+                row.get("CreationDate"), now=now),
+            "memory_mb": (working_set / (1024 * 1024)
+                          if isinstance(working_set, (int, float)) else None),
+            "executable": str(row.get("ExecutablePath") or ""),
+        }
+    return processes
+
+
+_WINDOWS_PS = ("Get-CimInstance Win32_Process | Select-Object ProcessId,"
+               "Name,CommandLine,CreationDate,WorkingSetSize,ExecutablePath "
+               "| ConvertTo-Json -Compress")
+_windows_cache: dict = {"at": 0.0, "map": {}}
+
+
+def windows_process_map(run_fn=_run) -> dict[int, dict]:
+    """All Windows processes via one PowerShell CIM query (cached 5s)."""
+    if time.time() - _windows_cache["at"] < 5 and _windows_cache["map"]:
+        return _windows_cache["map"]
+    result = {}
+    for shell in ("powershell", "pwsh"):
+        result = parse_powershell_processes(
+            run_fn([shell, "-NoProfile", "-Command", _WINDOWS_PS]))
+        if result:
+            break
+    _windows_cache.update(at=time.time(), map=result)
+    return result
+
+
+def windows_process_info(pid: int) -> dict:
+    try:
+        return windows_process_map().get(pid, {})
+    except Exception:
+        return {}
+
+
 def process_stats(pid: int) -> tuple[float | None, float | None]:
     if sys.platform.startswith("linux"):
         uptime, memory_mb = _linux_stats(pid)
         if uptime is not None or memory_mb is not None:
             return uptime, memory_mb
     if os.name == "nt":
-        return None, None
+        info = windows_process_info(pid)
+        return info.get("uptime_seconds"), info.get("memory_mb")
     return parse_ps_stats(_run(["ps", "-o", "etime=,rss=", "-p", str(pid)]))
 
 
@@ -261,7 +446,7 @@ def process_cmdline(pid: int) -> list[str]:
         except OSError:
             pass
     if os.name == "nt":
-        return []
+        return windows_process_info(pid).get("cmdline", [])
     out = _run(["ps", "-o", "args=", "-p", str(pid)]).strip()
     try:
         return shlex.split(out) if out else []
@@ -341,6 +526,11 @@ def enrich(services: list[Service], stats_fn=process_stats,
             cache[svc.pid] = (stats_fn(svc.pid), cwd_fn(svc.pid),
                               cmdline_fn(svc.pid))
         (uptime, memory_mb), cwd, cmdline = cache[svc.pid]
+        if svc.process == "unknown" and os.name == "nt":
+            name = windows_process_info(svc.pid).get("name")
+            if name:
+                svc.process = name
+                svc.guess = guess_service(svc.port, name)
         svc.uptime_seconds = uptime
         svc.memory_mb = memory_mb
         svc.zombie_suspect = bool(uptime is not None
@@ -370,7 +560,8 @@ def render_table(services: list[Service]) -> str:
         rows.append((str(s.port), _truncate(s.process, 20),
                      str(s.pid or "-"), _truncate(s.project or "-", 20),
                      uptime, format_memory(s.memory_mb),
-                     _truncate(s.detail or s.guess or "-", 38), s.source))
+                     _truncate(s.custom_name or s.detail or s.guess or "-",
+                               38), s.source))
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     lines = []
     for i, row in enumerate(rows):
@@ -382,4 +573,97 @@ def render_table(services: list[Service]) -> str:
     if zombies:
         lines.append(f"⚠ {zombies} running 24h+ — possible zombie(s), "
                      "check before they surprise you.")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------- doctor
+
+HIGH_MEMORY_MB = 1024.0
+
+
+@dataclass
+class Issue:
+    kind: str
+    port: int
+    process: str
+    message: str
+    fix: str
+    pid: int | None = None
+    severity: str = "warning"
+
+    def to_dict(self):
+        return asdict(self)
+
+
+def diagnose(services: list[Service],
+             memory_threshold_mb: float = HIGH_MEMORY_MB) -> list[Issue]:
+    """Health-check a service list (pass discover_all() to see duplicates)."""
+    issues: list[Issue] = []
+
+    by_port: dict[int, list[Service]] = {}
+    for svc in services:
+        by_port.setdefault(svc.port, []).append(svc)
+    for port in sorted(by_port):
+        owners = {(s.pid, s.process) for s in by_port[port]}
+        # A Docker-published port and its host proxy are one owner, not two.
+        non_docker = {(s.pid, s.process) for s in by_port[port]
+                      if s.source != "docker"}
+        if len(non_docker) > 1 or (len(owners) > 1 and not non_docker):
+            who = ", ".join(sorted(f"{p} (PID {pid or '-'})"
+                                   for pid, p in owners))
+            issues.append(Issue(
+                "port-conflict", port,
+                ", ".join(sorted({p for _, p in owners})),
+                f"Port {port} has multiple listeners: {who}. "
+                "One of them is probably not the one answering.",
+                f"Keep the one you need; stop the rest, e.g. "
+                f"`atlas kill {port}` (check the PID it shows first).",
+                severity="error"))
+
+    for svc in services:
+        label = svc.custom_name or svc.process
+        uptime = svc.uptime_seconds
+        if svc.source == "docker" and uptime is not None \
+                and uptime >= ZOMBIE_UPTIME_SECONDS:
+            issues.append(Issue(
+                "forgotten-container", svc.port, svc.process,
+                f"Docker container {svc.process} on port {svc.port} has "
+                f"been up {format_uptime(uptime)} — forgotten?",
+                f"`docker stop {svc.process}` if you no longer need it.",
+                pid=svc.pid))
+        elif svc.zombie_suspect or (uptime is not None
+                                    and uptime >= ZOMBIE_UPTIME_SECONDS):
+            issues.append(Issue(
+                "zombie", svc.port, svc.process,
+                f"{label} on port {svc.port} has been running "
+                f"{format_uptime(uptime)} (24h+) — possible zombie.",
+                f"`atlas kill {svc.port}` if it should not still be up, "
+                f"or `atlas restart {svc.port}` to refresh it.",
+                pid=svc.pid))
+        if svc.memory_mb is not None \
+                and svc.memory_mb >= memory_threshold_mb:
+            issues.append(Issue(
+                "high-memory", svc.port, svc.process,
+                f"{label} on port {svc.port} is holding "
+                f"{format_memory(svc.memory_mb)} of memory.",
+                f"`atlas restart {svc.port}` to reclaim it, or "
+                f"`atlas kill {svc.port}` if it is not needed.",
+                pid=svc.pid))
+    return issues
+
+
+def render_doctor(issues: list[Issue], service_count: int) -> str:
+    if not issues:
+        return (f"🩺 Localhost Atlas doctor\n\n"
+                f"Checked {service_count} service(s). "
+                "All clear — nothing forgotten, conflicting or bloated. ✅")
+    lines = ["🩺 Localhost Atlas doctor", "",
+             f"Checked {service_count} service(s), "
+             f"found {len(issues)} issue(s):", ""]
+    icons = {"zombie": "🧟", "port-conflict": "⚔️",
+             "high-memory": "🐘", "forgotten-container": "🐳"}
+    for issue in issues:
+        lines.append(f"{icons.get(issue.kind, '⚠')} [{issue.kind}] "
+                     f"{issue.message}")
+        lines.append(f"   Fix: {issue.fix}")
     return "\n".join(lines)
